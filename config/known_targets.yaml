@@ -1,0 +1,48 @@
+targets:
+  red_cube:
+    label: kirmizi kup
+    object: cube
+    color: red
+    object_pose:
+      x: -4.5
+      y: 3.3
+    goal_pose:
+      x: -4.5
+      y: 2.45
+      yaw: 1.5708
+
+  blue_cube:
+    label: mavi kup
+    object: cube
+    color: blue
+    object_pose:
+      x: -2.5
+      y: 3.3
+    goal_pose:
+      x: -2.5
+      y: 2.45
+      yaw: 1.5708
+
+  green_cube:
+    label: yesil kup
+    object: cube
+    color: green
+    object_pose:
+      x: -0.5
+      y: 3.3
+    goal_pose:
+      x: -0.5
+      y: 2.45
+      yaw: 1.5708
+
+  gate:
+    label: kapi
+    object: door
+    color:
+    object_pose:
+      x: 1.5
+      y: 0.0
+    goal_pose:
+      x: 1.0
+      y: 0.0
+      yaw: 0.0

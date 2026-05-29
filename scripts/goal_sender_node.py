@@ -2,7 +2,11 @@
 
 import json
 import math
+from pathlib import Path
 
+import yaml
+from ament_index_python.packages import PackageNotFoundError
+from ament_index_python.packages import get_package_share_directory
 import rclpy
 from geometry_msgs.msg import PoseStamped
 from nav2_msgs.action import NavigateToPose
@@ -11,48 +15,67 @@ from rclpy.node import Node
 from std_msgs.msg import String
 
 
-TARGETS = {
-    "red_cube": {
-        "label": "kirmizi kup",
-        "object": "cube",
-        "color": "red",
-        "object_x": -4.5,
-        "object_y": 3.3,
-        "goal_x": -4.5,
-        "goal_y": 2.45,
-        "yaw": 1.5708,
-    },
-    "blue_cube": {
-        "label": "mavi kup",
-        "object": "cube",
-        "color": "blue",
-        "object_x": -2.5,
-        "object_y": 3.3,
-        "goal_x": -2.5,
-        "goal_y": 2.45,
-        "yaw": 1.5708,
-    },
-    "green_cube": {
-        "label": "yesil kup",
-        "object": "cube",
-        "color": "green",
-        "object_x": -0.5,
-        "object_y": 3.3,
-        "goal_x": -0.5,
-        "goal_y": 2.45,
-        "yaw": 1.5708,
-    },
-    "gate": {
-        "label": "kapi",
-        "object": "door",
-        "color": None,
-        "object_x": 1.5,
-        "object_y": 0.0,
-        "goal_x": 1.0,
-        "goal_y": 0.0,
-        "yaw": 0.0,
-    },
-}
+def get_default_targets_file():
+    try:
+        package_share = Path(get_package_share_directory("mysimrobot"))
+        return str(package_share / "config" / "known_targets.yaml")
+    except PackageNotFoundError:
+        return str(Path(__file__).resolve().parents[1] / "config" / "known_targets.yaml")
+
+
+def require_number(value, field_name, target_id):
+    if not isinstance(value, (int, float)):
+        raise ValueError(f"{target_id}: {field_name} sayisal olmali")
+    return float(value)
+
+
+def normalize_target(target_id, raw_target):
+    if not isinstance(raw_target, dict):
+        raise ValueError(f"{target_id}: hedef tanimi sozluk olmali")
+
+    goal_pose = raw_target.get("goal_pose")
+    if not isinstance(goal_pose, dict):
+        raise ValueError(f"{target_id}: goal_pose eksik veya hatali")
+
+    object_pose = raw_target.get("object_pose", {})
+    if object_pose is None:
+        object_pose = {}
+    if not isinstance(object_pose, dict):
+        raise ValueError(f"{target_id}: object_pose sozluk olmali")
+
+    return {
+        "id": target_id,
+        "label": str(raw_target.get("label", target_id)),
+        "object": raw_target.get("object"),
+        "color": raw_target.get("color"),
+        "object_x": object_pose.get("x"),
+        "object_y": object_pose.get("y"),
+        "goal_x": require_number(goal_pose.get("x"), "goal_pose.x", target_id),
+        "goal_y": require_number(goal_pose.get("y"), "goal_pose.y", target_id),
+        "yaw": require_number(goal_pose.get("yaw", 0.0), "goal_pose.yaw", target_id),
+    }
+
+
+def load_targets_from_file(targets_file):
+    path = Path(targets_file).expanduser()
+    if not path.exists():
+        raise FileNotFoundError(f"Hedef dosyasi bulunamadi: {path}")
+
+    with path.open("r", encoding="utf-8") as file:
+        data = yaml.safe_load(file) or {}
+
+    raw_targets = data.get("targets")
+    if not isinstance(raw_targets, dict):
+        raise ValueError(f"{path}: 'targets' sozlugu bulunamadi")
+
+    targets = {}
+    for target_id, raw_target in raw_targets.items():
+        targets[str(target_id)] = normalize_target(str(target_id), raw_target)
+
+    if not targets:
+        raise ValueError(f"{path}: en az bir hedef tanimi gerekli")
+
+    return targets
 
 
 class GoalSenderNode(Node):
@@ -63,19 +86,23 @@ class GoalSenderNode(Node):
         self.declare_parameter("action_name", "navigate_to_pose")
         self.declare_parameter("frame_id", "map")
         self.declare_parameter("server_wait_timeout", 5.0)
+        self.declare_parameter("targets_file", get_default_targets_file())
 
         self.task_topic = self.get_parameter("task_topic").value
         self.action_name = self.get_parameter("action_name").value
         self.frame_id = self.get_parameter("frame_id").value
         self.server_wait_timeout = self.get_parameter("server_wait_timeout").value
+        self.targets_file = self.get_parameter("targets_file").value
+        self.targets = load_targets_from_file(self.targets_file)
 
         self.action_client = ActionClient(self, NavigateToPose, self.action_name)
         self.create_subscription(String, self.task_topic, self.task_callback, 10)
 
         self.get_logger().info(
             f"Goal sender hazir. Dinlenen konu: {self.task_topic}, "
-            f"Nav2 action: {self.action_name}"
+            f"Nav2 action: {self.action_name}, hedef sayisi: {len(self.targets)}"
         )
+        self.get_logger().info(f"Hedef dosyasi: {self.targets_file}")
 
     def task_callback(self, msg):
         try:
@@ -105,12 +132,12 @@ class GoalSenderNode(Node):
 
     def resolve_target(self, task):
         target_id = task.get("target_id")
-        if target_id in TARGETS:
-            return TARGETS[target_id]
+        if target_id in self.targets:
+            return self.targets[target_id]
 
         object_type = task.get("object")
         color = task.get("color")
-        for target in TARGETS.values():
+        for target in self.targets.values():
             if target["object"] == object_type and target["color"] == color:
                 return target
 

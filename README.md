@@ -223,9 +223,9 @@ koordinatlari uzerinden Nav2'ye hedef gonderilir.
 
 Desteklenen ilk hedefler:
 
-- `mavi kup` -> A2 bolgesindeki mavi yuk
-- `kirmizi kup` -> A1 bolgesindeki kirmizi yuk
-- `yesil kup` -> A3 bolgesindeki yesil yuk
+- `mavi kup` -> `config/known_targets.yaml` icindeki `blue_cube`
+- `kirmizi kup` -> `config/known_targets.yaml` icindeki `red_cube`
+- `yesil kup` -> `config/known_targets.yaml` icindeki `green_cube`
 - `kapi` -> orta gecit bolgesi
 
 Beklenen davranis:
@@ -291,6 +291,43 @@ Komut parser'ini ROS calistirmadan hizli test etmek icin:
 
 ```bash
 python3 scripts/text_command_node.py --parse-only "mavi küpü bul ve yanına git"
+```
+
+## Bilinen Hedefleri Duzenleme
+
+Sabit hedef koordinatlari `config/known_targets.yaml` dosyasinda tutulur.
+Yeni hedef eklemek veya hedefin robot tarafindan yaklasilacak noktasini
+degistirmek icin bu dosya duzenlenir.
+
+Ornek hedef tanimi:
+
+```yaml
+blue_cube:
+  label: mavi kup
+  object: cube
+  color: blue
+  object_pose:
+    x: -2.5
+    y: 3.3
+  goal_pose:
+    x: -2.5
+    y: 2.45
+    yaw: 1.5708
+```
+
+Alanlar:
+
+- `label`: Loglarda gorunen insan okunur hedef adi
+- `object`: Komut parser'indan gelen nesne tipi
+- `color`: Komut parser'indan gelen renk
+- `object_pose`: Nesnenin simülasyondaki gercek konumu
+- `goal_pose`: Robotun gitmesi istenen yaklasma konumu
+
+Dosya degistikten sonra yeniden derle:
+
+```bash
+colcon build --packages-select mysimrobot
+source install/setup.bash
 ```
 
 ## Calistirma
@@ -362,21 +399,18 @@ Bu repoda ilk MVP icin su parcalar hazirlandi:
 1. `scripts/text_command_node.py` metin komut alir ve JSON gorev uretir.
 2. `scripts/goal_sender_node.py` JSON gorevi Nav2 hedefine cevirir.
 3. A1/A2/A3 yukleri kirmizi, mavi ve yesil hedefler olarak renklendirildi.
-4. `mavi kupun yanina git`, `kapinin onune git` gibi komutlar parse edilir.
-5. Yeni node'lar `ros2 run mysimrobot ...` ile calisacak sekilde kuruluma eklendi.
+4. Hedef koordinatlari `config/known_targets.yaml` dosyasina tasindi.
+5. `mavi kupun yanina git`, `kapinin onune git` gibi komutlar parse edilir.
+6. Yeni node'lar `ros2 run mysimrobot ...` ile calisacak sekilde kuruluma eklendi.
 
 ## Sonraki Teknik Adimlar
 
 Bundan sonraki isler:
 
-1. Gazebo ve Nav2 acikken `mavi kupun yanina git` komutunu fiziksel
-   simülasyonda dene.
-2. Hedef koordinatlarini gerekirse robotun hedefe rahat yaklasacagi sekilde
+1. Hedef koordinatlarini gerekirse robotun hedefe rahat yaklasacagi sekilde
    ince ayarla.
-3. `dur` komutu icin aktif Nav2 hedefini iptal eden cancel mekanizmasi ekle.
-4. Hedef listesini kod icinden ayirip `config/known_targets.yaml` benzeri bir
-   dosyaya tasi.
-5. Kamera goruntusunden renk tabanli basit nesne algilama node'u ekle.
-6. Dil modeli entegrasyonunda ayni JSON gorev formatini koru.
+2. `dur` komutu icin aktif Nav2 hedefini iptal eden cancel mekanizmasi ekle.
+3. Kamera goruntusunden renk tabanli basit nesne algilama node'u ekle.
+4. Dil modeli entegrasyonunda ayni JSON gorev formatini koru.
 
 Bu adimlardan sonra dil modeli ve goruntu algilama katmani eklenmelidir.
