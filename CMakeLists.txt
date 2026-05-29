@@ -30,6 +30,7 @@ install(
 )
 
 install(PROGRAMS
+  scripts/color_detector_node.py
   scripts/goal_sender_node.py
   scripts/obstacle_wait_node.py
   scripts/text_command_node.py

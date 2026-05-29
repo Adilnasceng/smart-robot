@@ -342,6 +342,48 @@ colcon build --packages-select mysimrobot
 source install/setup.bash
 ```
 
+## Renk Algilama MVP'si
+
+`scripts/color_detector_node.py`, robot kamerasindan gelen `/camera/image_raw`
+goruntusunu dinler ve kirmizi, mavi, yesil renkli hedefleri basit renk esigi
+ile algilar.
+
+Simülasyon calisirken ayri bir terminalde baslat:
+
+```bash
+ros2 run mysimrobot color_detector_node.py --ros-args -p use_sim_time:=true
+```
+
+Algilama sonuclarini izlemek icin:
+
+```bash
+ros2 topic echo /smart_robot/color_detections
+```
+
+Ornek cikti:
+
+```json
+{
+  "image_width": 640,
+  "image_height": 480,
+  "detections": [
+    {
+      "color": "blue",
+      "label": "mavi hedef",
+      "pixel_x": 318.4,
+      "pixel_y": 241.2,
+      "normalized_x": -0.004,
+      "normalized_y": 0.007,
+      "area_ratio": 0.018,
+      "confidence": 0.6
+    }
+  ]
+}
+```
+
+Bu adimda algilama henuz navigasyona bagli degildir. Node sadece kamerada
+renkli hedef gorulup gorulmedigini ve goruntunun neresinde oldugunu yayinlar.
+
 ## Calistirma
 
 Projeyi derlemek icin:
@@ -413,8 +455,9 @@ Bu repoda ilk MVP icin su parcalar hazirlandi:
 3. A1/A2/A3 yukleri kirmizi, mavi ve yesil hedefler olarak renklendirildi.
 4. Hedef koordinatlari `config/known_targets.yaml` dosyasina tasindi.
 5. `dur` komutu aktif Nav2 hedefini iptal edecek sekilde eklendi.
-6. `mavi kupun yanina git`, `kapinin onune git` gibi komutlar parse edilir.
-7. Yeni node'lar `ros2 run mysimrobot ...` ile calisacak sekilde kuruluma eklendi.
+6. Kamera goruntusunden kirmizi, mavi ve yesil renk algilayan node eklendi.
+7. `mavi kupun yanina git`, `kapinin onune git` gibi komutlar parse edilir.
+8. Yeni node'lar `ros2 run mysimrobot ...` ile calisacak sekilde kuruluma eklendi.
 
 ## Sonraki Teknik Adimlar
 
@@ -422,7 +465,9 @@ Bundan sonraki isler:
 
 1. Hedef koordinatlarini gerekirse robotun hedefe rahat yaklasacagi sekilde
    ince ayarla.
-2. Kamera goruntusunden renk tabanli basit nesne algilama node'u ekle.
-3. Dil modeli entegrasyonunda ayni JSON gorev formatini koru.
+2. Renk algilama ciktisini hedef secimiyle bagla.
+3. Derinlik kamerasi ve TF ile algilanan nesnenin harita koordinatini hesapla.
+4. Dil modeli entegrasyonunda ayni JSON gorev formatini koru.
 
-Bu adimlardan sonra dil modeli ve goruntu algilama katmani eklenmelidir.
+Bu adimlardan sonra algilanan nesne konumuyla navigasyon hedefi otomatik
+uretme ve dil modeli entegrasyonu gelmelidir.
