@@ -1,122 +1,382 @@
-# 🤖 MySimRobot (ROS 2 Humble Simulation)
+# Smart Robot
 
-This project is a differential drive mobile robot simulation built using ROS 2 Humble on Ubuntu 22.04.5.  
-It includes simulation, teleoperation, SLAM-based mapping, and autonomous navigation using Nav2.
+Smart Robot, ROS 2 Humble tabanli mobil robot simülasyonu uzerine kurulan
+akilli komut ve otonom navigasyon projesidir.
 
----
+Projenin ana hedefi, robota dogal dil ile verilen komutlari anlamasini ve bu
+komutlari ROS 2 uzerinden robot hareketine donusturmesini saglamaktir.
 
-## 🚀 Features
+Ornek hedef komut:
 
-- Gazebo-based robot simulation  
-- Keyboard teleoperation  
-- SLAM (online asynchronous mapping)  
-- Autonomous navigation (Nav2)  
-- RViz visualization support  
-- Map saving capability  
-
----
-
-## 🛠️ Installation & Build
-
-After cloning the repository, run the following commands **once**:
-
-```bash
-colcon build
-source ~/.bashrc
+```text
+Mavi kupu bul ve yanina git.
 ```
 
-> Rebuild is only required if you modify the source code.
+Robot bu komuttan su anlami cikarmalidir:
 
----
+- Aranacak nesne: kup
+- Nesne ozelligi: mavi renk
+- Gorev: nesnenin yanina gitmek
+- Cikti: Nav2 uzerinden uygun hedef konuma otonom ilerlemek
 
-## ⚙️ Environment Setup
+Ileri asamada ayni komutlar sesli olarak verilecek, sistem sesi metne
+cevirip ayni komut anlama yapisina aktaracaktir.
 
-For **every new terminal**, run:
+## Mevcut Durum
 
-```bash
-source install/setup.bash
+Bu repo su anda bir ROS 2 simülasyon iskeleti icerir:
+
+- Gazebo tabanli robot simülasyonu
+- Diferansiyel surus robot modeli
+- Lidar ve derinlik kamera tanimlari
+- SLAM ile haritalama altyapisi
+- Nav2 ile otonom navigasyon altyapisi
+- RViz gorsellestirme dosyalari
+- Engel algilandiginda robotu gecici durduran ROS 2 node'u
+
+Not: GitHub repo adi `smart-robot`, fakat ROS 2 paket adi su anda
+`mysimrobot` olarak duruyor. Bu nedenle ROS 2 launch komutlarinda simdilik
+`mysimrobot` kullanilir.
+
+## Proje Hedefi
+
+Bu projede robotun sadece koordinat veya RViz hedefiyle degil, dogal dil
+komutlariyla gorev yapmasi hedeflenmektedir.
+
+Baslangic hedefi:
+
+```text
+Kirmizi kutuyu bul.
+Mavi kupun yanina git.
+Kapinin onune git.
+Engelden uzak durarak hedefe git.
 ```
 
----
+Istenen genel davranis:
 
-## 🧪 Running the Simulation
+1. Kullanici metin komutu verir.
+2. Arka planda calisan dil modeli komutu gorev formatina cevirir.
+3. Algilama sistemi sahnede istenen nesneyi veya bolgeyi bulur.
+4. Nesnenin robot haritasindaki konumu hesaplanir.
+5. Nav2'ye hedef pozisyon gonderilir.
+6. Robot hedefe otonom olarak gider.
 
-### 1. Launch the Robot in Gazebo
+## Planlanan Sistem Mimarisi
+
+```text
+Kullanici komutu
+      |
+      v
+Metin komut arayuzu
+      |
+      v
+Dil modeli / komut yorumlayici
+      |
+      v
+Yapisal gorev formati
+      |
+      v
+Algilama ve hedef secimi
+      |
+      v
+Harita / TF / kamera / lidar verisi
+      |
+      v
+Nav2 hedef gonderici
+      |
+      v
+Robot hareketi
+```
+
+Ornek yapisal gorev formati:
+
+```json
+{
+  "action": "go_to_object",
+  "object": "cube",
+  "color": "blue"
+}
+```
+
+Bu format, dil modelinin serbest metin cevabi yerine sistemin anlayabilecegi
+karar verisi uretmesini saglar.
+
+## Gelistirme Yol Haritasi
+
+### Asama 1 - Metin Komutundan Gorev Cikarma
+
+Ilk hedef, terminalden yazilan komutlari anlamlandiran basit bir ROS 2 node'u
+olusturmaktir.
+
+Bu asamada robot henuz nesneyi gercekten algilamak zorunda degildir. Once
+komut su sekilde ayrilir:
+
+- Eylem: git, bul, takip et, dur
+- Nesne: kup, kutu, kapi, engel
+- Ozellik: renk, konum, yakinlik
+
+Ornek:
+
+```text
+Komut: mavi kupu bul ve yanina git
+Cikti: action=go_to_object, object=cube, color=blue
+```
+
+Baslangicta bu is icin kural tabanli bir parser yazilabilir. Daha sonra ayni
+arayuzun arkasina yerel veya API tabanli bir dil modeli baglanabilir.
+
+### Asama 2 - Sabit Nesne Hedefleriyle Navigasyon
+
+Gazebo dunyasinda belirli nesnelere sabit isimler ve koordinatlar verilir.
+Komut yorumlayici, nesne adini bu koordinatlarla eslestirir.
+
+Ornek:
+
+```text
+mavi kup -> x=2.4, y=-1.0
+kapi -> x=5.0, y=0.2
+```
+
+Bu asamada amac, dogal dil komutundan Nav2 hedefine giden ilk uctan uca
+akisi calistirmaktir.
+
+### Asama 3 - Goruntu ile Nesne Algilama
+
+Robotun kamera verisinden renk ve nesne algilamasi yapmasi hedeflenir.
+
+Baslangic icin:
+
+- Renk tabanli algilama
+- Basit sekil veya kontur algilama
+- Gazebo icindeki renkli kup/kutu nesneleri
+
+Daha sonra:
+
+- YOLO veya benzeri nesne algilama modeli
+- Derinlik kamerasi ile 3B konum tahmini
+- TF ile kamera koordinatindan harita koordinatina donusum
+
+### Asama 4 - Nav2 Hedef Gonderici
+
+Algilanan hedefin harita koordinati hesaplandiktan sonra Nav2 action server'a
+hedef gonderen bir node yazilir.
+
+Bu node su sorumluluklara sahip olur:
+
+- Hedef pozisyonu almak
+- Robotun hedefe ne kadar yaklasacagini belirlemek
+- Nav2'ye hedef gondermek
+- Gorev durumunu takip etmek
+- Basarisizlik durumunda yeniden denemek veya hata raporlamak
+
+### Asama 5 - Dil Modeli Entegrasyonu
+
+Komut yorumlama kismi bir dil modeliyle guclendirilir.
+
+Beklenen davranis:
+
+- Komut dogal Turkce olabilir.
+- Model sadece belirlenen JSON gorev formatinda cevap verir.
+- Belirsiz komutlarda soru sorar veya hata uretir.
+- Tehlikeli ya da desteklenmeyen komutlari reddeder.
+
+Ornek:
+
+```text
+Kullanici: mavi kupun yanina git
+Model:
+{
+  "action": "go_to_object",
+  "object": "cube",
+  "color": "blue"
+}
+```
+
+### Asama 6 - Sesli Komut
+
+Metin komut sistemi oturduktan sonra sesli komut eklenir.
+
+Planlanan akis:
+
+```text
+Mikrofon
+  -> konusma metne cevirme
+  -> metin komut yorumlayici
+  -> gorev formati
+  -> hedef secimi
+  -> Nav2
+```
+
+Bu asamada sistemin geri bildirim vermesi de hedeflenir:
+
+```text
+"Mavi kupu ariyorum."
+"Mavi kup bulundu, yanina gidiyorum."
+"Hedefe ulastim."
+```
+
+## Ilk MVP Hedefi
+
+Ilk calisir surum icin temel kod katmani eklendi. Bu katmanda terminalden
+metin komut alinir, komut JSON gorev formatina cevrilir ve bilinen hedef
+koordinatlari uzerinden Nav2'ye hedef gonderilir.
+
+Desteklenen ilk hedefler:
+
+- `mavi kup` -> A2 bolgesindeki mavi yuk
+- `kirmizi kup` -> A1 bolgesindeki kirmizi yuk
+- `yesil kup` -> A3 bolgesindeki yesil yuk
+- `kapi` -> orta gecit bolgesi
+
+Beklenen davranis:
+
+1. Gazebo ve RViz acilir.
+2. Kullanici terminalden komut yazar:
+
+   ```text
+   mavi kupun yanina git
+   ```
+
+3. Komut yapisal goreve cevrilir.
+4. Simülasyon icindeki mavi kupun bilinen koordinati bulunur.
+5. Nav2'ye hedef gonderilir.
+6. Robot hedefe gider.
+
+Bu MVP tamamlandiktan sonra gercek algilama ve sesli komut katmanlari
+eklenmelidir.
+
+## Metin Komut MVP'sini Calistirma
+
+Birinci terminalde simülasyonu baslat:
 
 ```bash
 ros2 launch mysimrobot launch_sim.launch.py
 ```
 
-To launch in an empty world:
-
-```bash
-ros2 launch mysimrobot launch_sim.launch.py world:=src/mysimrobot/worlds/empty.world
-```
-
----
-
-### 2. Teleoperate the Robot
-
-Open a new terminal:
-
-```bash
-ros2 run teleop_twist_keyboard teleop_twist_keyboard
-```
-
----
-
-### 3. Start SLAM (Mapping)
+Ikinci terminalde SLAM'i baslat. Bu adim `map` frame'ini uretir; Nav2 bundan
+once baslatilirsa `frame does not exist: map` hatasi verir.
 
 ```bash
 ros2 launch mysimrobot online_async_launch.py use_sim_time:=true
 ```
 
----
-
-### 4. Start Autonomous Navigation (Nav2)
+Ucuncu terminalde Nav2'yi baslat:
 
 ```bash
 ros2 launch mysimrobot navigation_launch.py use_sim_time:=true
 ```
 
----
+Dorduncu terminalde hedef gonderici node'u baslat:
 
-### 5. Run RViz
+```bash
+ros2 run mysimrobot goal_sender_node.py --ros-args -p use_sim_time:=true
+```
+
+Besinci terminalde metin komut arayuzunu baslat:
+
+```bash
+ros2 run mysimrobot text_command_node.py
+```
+
+Komut satirina ornek olarak sunlari yaz:
+
+```text
+mavi kupun yanina git
+kirmizi kupu bul
+yesil kupun yanina git
+kapinin onune git
+```
+
+Komut parser'ini ROS calistirmadan hizli test etmek icin:
+
+```bash
+python3 scripts/text_command_node.py --parse-only "mavi küpü bul ve yanına git"
+```
+
+## Calistirma
+
+Projeyi derlemek icin:
+
+```bash
+colcon build
+source install/setup.bash
+```
+
+Her yeni terminalde:
+
+```bash
+source install/setup.bash
+```
+
+Robotu Gazebo'da baslatmak icin:
+
+```bash
+ros2 launch mysimrobot launch_sim.launch.py
+```
+
+Bos dunyada baslatmak icin:
+
+```bash
+ros2 launch mysimrobot launch_sim.launch.py world:=src/mysimrobot/worlds/empty.world
+```
+
+SLAM icin:
+
+```bash
+ros2 launch mysimrobot online_async_launch.py use_sim_time:=true
+```
+
+Nav2 icin:
+
+```bash
+ros2 launch mysimrobot navigation_launch.py use_sim_time:=true
+```
+
+RViz icin:
 
 ```bash
 rviz2
 ```
 
-⚠️ **Important:**
-
-- Set **Fixed Frame → `map`**
-- Add **RobotModel** for proper visualization
-
----
-
-### 6. Save the Map
+Harita kaydetmek icin:
 
 ```bash
 ros2 run nav2_map_server map_saver_cli -f ~/maps
 ```
 
----
+## Klasor Yapisi
 
-## 🎥 Demo
+```text
+config/       ROS 2, Nav2, SLAM, RViz ve kontrol ayarlari
+description/  Robot URDF/Xacro tanimlari
+launch/       Simülasyon, navigasyon ve robot baslatma dosyalari
+media/        Demo gorselleri
+scripts/      Python ROS 2 node'lari
+worlds/       Gazebo dunya dosyalari
+```
 
-### Gazebo Simulation  
-![Gazebo](media/gazebo.gif)
+## Tamamlanan Ilk Adimlar
 
-### RViz Visualization  
-![RViz](media/rviz.gif)
+Bu repoda ilk MVP icin su parcalar hazirlandi:
 
-### YouTube Demo  
-[![Watch the video](https://img.youtube.com/vi/pnQI-DLz0Y8/0.jpg)](https://youtu.be/pnQI-DLz0Y8)
+1. `scripts/text_command_node.py` metin komut alir ve JSON gorev uretir.
+2. `scripts/goal_sender_node.py` JSON gorevi Nav2 hedefine cevirir.
+3. A1/A2/A3 yukleri kirmizi, mavi ve yesil hedefler olarak renklendirildi.
+4. `mavi kupun yanina git`, `kapinin onune git` gibi komutlar parse edilir.
+5. Yeni node'lar `ros2 run mysimrobot ...` ile calisacak sekilde kuruluma eklendi.
 
----
+## Sonraki Teknik Adimlar
 
-## 📌 Notes
+Bundan sonraki isler:
 
-- Ensure all nodes use `use_sim_time:=true` during simulation  
-- Run each component in a separate terminal  
-- RViz must be properly configured for correct visualization  
+1. Gazebo ve Nav2 acikken `mavi kupun yanina git` komutunu fiziksel
+   simülasyonda dene.
+2. Hedef koordinatlarini gerekirse robotun hedefe rahat yaklasacagi sekilde
+   ince ayarla.
+3. `dur` komutu icin aktif Nav2 hedefini iptal eden cancel mekanizmasi ekle.
+4. Hedef listesini kod icinden ayirip `config/known_targets.yaml` benzeri bir
+   dosyaya tasi.
+5. Kamera goruntusunden renk tabanli basit nesne algilama node'u ekle.
+6. Dil modeli entegrasyonunda ayni JSON gorev formatini koru.
+
+Bu adimlardan sonra dil modeli ve goruntu algilama katmani eklenmelidir.

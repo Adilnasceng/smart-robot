@@ -30,7 +30,9 @@ install(
 )
 
 install(PROGRAMS
+  scripts/goal_sender_node.py
   scripts/obstacle_wait_node.py
+  scripts/text_command_node.py
   DESTINATION lib/${PROJECT_NAME}
 )
 
