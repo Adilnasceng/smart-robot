@@ -346,7 +346,8 @@ source install/setup.bash
 
 `scripts/color_detector_node.py`, robot kamerasindan gelen `/camera/image_raw`
 goruntusunu dinler ve kirmizi, mavi, yesil renkli hedefleri basit renk esigi
-ile algilar.
+ile algilar. `scripts/goal_sender_node.py` bu algilama konusunu dinler ve
+komut verilen hedef renginin kamera tarafindan gorulup gorulmedigini raporlar.
 
 Simülasyon calisirken ayri bir terminalde baslat:
 
@@ -358,6 +359,12 @@ Algilama sonuclarini izlemek icin:
 
 ```bash
 ros2 topic echo /smart_robot/color_detections
+```
+
+Komut verilen hedefin kamera tarafindan gorulup gorulmedigini izlemek icin:
+
+```bash
+ros2 topic echo /smart_robot/target_observation
 ```
 
 Ornek cikti:
@@ -381,8 +388,10 @@ Ornek cikti:
 }
 ```
 
-Bu adimda algilama henuz navigasyona bagli degildir. Node sadece kamerada
-renkli hedef gorulup gorulmedigini ve goruntunun neresinde oldugunu yayinlar.
+Bu adimda algilama navigasyon hattina ilk kez baglanmistir, fakat hedef
+koordinati hala `config/known_targets.yaml` dosyasindan gelir. Kamera simdilik
+hedefi dogrulamak icin kullanilir. Bir sonraki asamada derinlik kamerasi ve TF
+ile algilanan hedefin harita koordinati hesaplanacaktir.
 
 ## Calistirma
 
@@ -456,8 +465,10 @@ Bu repoda ilk MVP icin su parcalar hazirlandi:
 4. Hedef koordinatlari `config/known_targets.yaml` dosyasina tasindi.
 5. `dur` komutu aktif Nav2 hedefini iptal edecek sekilde eklendi.
 6. Kamera goruntusunden kirmizi, mavi ve yesil renk algilayan node eklendi.
-7. `mavi kupun yanina git`, `kapinin onune git` gibi komutlar parse edilir.
-8. Yeni node'lar `ros2 run mysimrobot ...` ile calisacak sekilde kuruluma eklendi.
+7. `goal_sender_node.py` komut verilen hedef rengini kamera algilamasiyla
+   eslestirir ve `/smart_robot/target_observation` yayinlar.
+8. `mavi kupun yanina git`, `kapinin onune git` gibi komutlar parse edilir.
+9. Yeni node'lar `ros2 run mysimrobot ...` ile calisacak sekilde kuruluma eklendi.
 
 ## Sonraki Teknik Adimlar
 
@@ -465,8 +476,8 @@ Bundan sonraki isler:
 
 1. Hedef koordinatlarini gerekirse robotun hedefe rahat yaklasacagi sekilde
    ince ayarla.
-2. Renk algilama ciktisini hedef secimiyle bagla.
-3. Derinlik kamerasi ve TF ile algilanan nesnenin harita koordinatini hesapla.
+2. Derinlik kamerasi ve TF ile algilanan nesnenin harita koordinatini hesapla.
+3. Algilanan nesne konumundan Nav2 hedefi uret.
 4. Dil modeli entegrasyonunda ayni JSON gorev formatini koru.
 
 Bu adimlardan sonra algilanan nesne konumuyla navigasyon hedefi otomatik

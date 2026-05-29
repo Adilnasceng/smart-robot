@@ -78,36 +78,148 @@ def load_targets_from_file(targets_file):
     return targets
 
 
+def parse_color_detections(payload, min_confidence):
+    if not isinstance(payload, dict):
+        return []
+
+    raw_detections = payload.get("detections", [])
+    if not isinstance(raw_detections, list):
+        return []
+
+    detections = []
+    for raw_detection in raw_detections:
+        if not isinstance(raw_detection, dict):
+            continue
+
+        color = raw_detection.get("color")
+        if not isinstance(color, str):
+            continue
+
+        try:
+            confidence = float(raw_detection.get("confidence", 0.0))
+        except (TypeError, ValueError):
+            confidence = 0.0
+
+        if confidence < min_confidence:
+            continue
+
+        detection = dict(raw_detection)
+        detection["color"] = color
+        detection["confidence"] = confidence
+        detections.append(detection)
+
+    return detections
+
+
 class GoalSenderNode(Node):
     def __init__(self):
         super().__init__("goal_sender_node")
 
         self.declare_parameter("task_topic", "/smart_robot/task")
+        self.declare_parameter("detection_topic", "/smart_robot/color_detections")
+        self.declare_parameter("target_observation_topic", "/smart_robot/target_observation")
         self.declare_parameter("action_name", "navigate_to_pose")
         self.declare_parameter("frame_id", "map")
         self.declare_parameter("server_wait_timeout", 5.0)
         self.declare_parameter("targets_file", get_default_targets_file())
+        self.declare_parameter("detection_max_age", 2.0)
+        self.declare_parameter("detection_min_confidence", 0.2)
 
         self.task_topic = self.get_parameter("task_topic").value
+        self.detection_topic = self.get_parameter("detection_topic").value
+        self.target_observation_topic = self.get_parameter("target_observation_topic").value
         self.action_name = self.get_parameter("action_name").value
         self.frame_id = self.get_parameter("frame_id").value
         self.server_wait_timeout = self.get_parameter("server_wait_timeout").value
         self.targets_file = self.get_parameter("targets_file").value
+        self.detection_max_age = float(self.get_parameter("detection_max_age").value)
+        self.detection_min_confidence = float(
+            self.get_parameter("detection_min_confidence").value
+        )
         self.targets = load_targets_from_file(self.targets_file)
 
         self.action_client = ActionClient(self, NavigateToPose, self.action_name)
+        self.target_observation_pub = self.create_publisher(
+            String, self.target_observation_topic, 10
+        )
         self.create_subscription(String, self.task_topic, self.task_callback, 10)
+        self.create_subscription(String, self.detection_topic, self.detection_callback, 10)
         self.current_goal_handle = None
         self.current_goal_label = None
+        self.current_target_color = None
+        self.current_target_seen_reported = False
         self.goal_response_pending = False
         self.cancel_in_progress = False
         self.stop_requested_before_goal_accept = False
+        self.latest_detections_by_color = {}
 
         self.get_logger().info(
             f"Goal sender hazir. Dinlenen konu: {self.task_topic}, "
             f"Nav2 action: {self.action_name}, hedef sayisi: {len(self.targets)}"
         )
+        self.get_logger().info(
+            f"Algilama dinleniyor: {self.detection_topic}, "
+            f"hedef gozlemi: {self.target_observation_topic}"
+        )
         self.get_logger().info(f"Hedef dosyasi: {self.targets_file}")
+
+    def detection_callback(self, msg):
+        try:
+            payload = json.loads(msg.data)
+        except json.JSONDecodeError as exc:
+            self.get_logger().warn(f"Gecersiz algilama JSON mesaji: {exc}")
+            return
+
+        now = self.get_clock().now()
+        detections = parse_color_detections(payload, self.detection_min_confidence)
+        for detection in detections:
+            self.latest_detections_by_color[detection["color"]] = {
+                "detection": detection,
+                "seen_at": now,
+            }
+
+        if self.current_target_color is None or self.current_target_seen_reported:
+            return
+
+        detection = self.get_recent_detection(self.current_target_color)
+        if detection is None:
+            return
+
+        self.current_target_seen_reported = True
+        self.get_logger().info(
+            f"Kamera aktif hedefi gordu: {self.current_goal_label} "
+            f"(x={detection.get('normalized_x')}, "
+            f"area={detection.get('area_ratio')}, "
+            f"confidence={detection.get('confidence')})"
+        )
+        self.publish_target_observation("seen", self.current_target_color, detection)
+
+    def get_recent_detection(self, color):
+        if color is None:
+            return None
+
+        entry = self.latest_detections_by_color.get(color)
+        if entry is None:
+            return None
+
+        age = (self.get_clock().now() - entry["seen_at"]).nanoseconds / 1e9
+        if age > self.detection_max_age:
+            return None
+
+        detection = dict(entry["detection"])
+        detection["age_sec"] = round(age, 3)
+        return detection
+
+    def publish_target_observation(self, status, color, detection=None):
+        payload = {
+            "status": status,
+            "target_label": self.current_goal_label,
+            "color": color,
+            "detection": detection,
+        }
+        msg = String()
+        msg.data = json.dumps(payload, ensure_ascii=False)
+        self.target_observation_pub.publish(msg)
 
     def task_callback(self, msg):
         try:
@@ -170,6 +282,12 @@ class GoalSenderNode(Node):
         goal = NavigateToPose.Goal()
         goal.pose = pose
 
+        self.current_goal_label = target["label"]
+        self.current_target_color = target.get("color")
+        self.current_target_seen_reported = False
+
+        self.report_target_detection_state(target)
+
         self.get_logger().info(
             f"'{task.get('raw_text')}' komutu icin hedef gonderiliyor: "
             f"{target['label']} -> x={target['goal_x']:.2f}, "
@@ -188,10 +306,12 @@ class GoalSenderNode(Node):
             goal_handle = future.result()
         except Exception as exc:
             self.get_logger().error(f"Nav2 hedef cevabi alinamadi: {exc}")
+            self.clear_current_target_state()
             return
 
         if not goal_handle.accepted:
             self.get_logger().error("Nav2 hedefi reddetti.")
+            self.clear_current_target_state()
             return
 
         self.current_goal_handle = goal_handle
@@ -243,7 +363,9 @@ class GoalSenderNode(Node):
         else:
             self.get_logger().warn("Nav2 iptal edilecek aktif hedef bulamadi.")
             self.current_goal_handle = None
-            self.current_goal_label = None
+            self.clear_current_target_state()
+            self.current_target_color = None
+            self.current_target_seen_reported = False
 
     def result_callback(self, future, goal_handle):
         try:
@@ -255,8 +377,41 @@ class GoalSenderNode(Node):
         self.get_logger().info(f"Nav2 gorev sonucu kodu: {result.status}")
         if self.current_goal_handle is goal_handle:
             self.current_goal_handle = None
-            self.current_goal_label = None
+            self.clear_current_target_state()
             self.cancel_in_progress = False
+
+    def clear_current_target_state(self):
+        self.current_goal_label = None
+        self.current_target_color = None
+        self.current_target_seen_reported = False
+
+    def report_target_detection_state(self, target):
+        color = target.get("color")
+        if color is None:
+            self.get_logger().info(
+                f"{target['label']} renkli kamera hedefi degil; "
+                "bilinen koordinata gidilecek."
+            )
+            self.publish_target_observation("not_color_target", color)
+            return
+
+        detection = self.get_recent_detection(color)
+        if detection is None:
+            self.get_logger().info(
+                f"Kamera {target['label']} rengini henuz gormedi. "
+                "Bilinen YAML koordinatina gidilecek."
+            )
+            self.publish_target_observation("not_seen", color)
+            return
+
+        self.current_target_seen_reported = True
+        self.get_logger().info(
+            f"Kamera {target['label']} rengini komut oncesinde gordu "
+            f"(x={detection.get('normalized_x')}, "
+            f"area={detection.get('area_ratio')}, "
+            f"confidence={detection.get('confidence')})."
+        )
+        self.publish_target_observation("seen", color, detection)
 
 
 def main(args=None):
