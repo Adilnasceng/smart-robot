@@ -346,8 +346,12 @@ source install/setup.bash
 
 `scripts/color_detector_node.py`, robot kamerasindan gelen `/camera/image_raw`
 goruntusunu dinler ve kirmizi, mavi, yesil renkli hedefleri basit renk esigi
-ile algilar. `scripts/goal_sender_node.py` bu algilama konusunu dinler ve
-komut verilen hedef renginin kamera tarafindan gorulup gorulmedigini raporlar.
+ile algilar. Ayrica `/camera/depth/image_raw` ve kamera bilgisi varsa hedefin
+yaklasik 3B konumunu hesaplar. TF hazirsa bu konumu `map` frame'ine de
+donusturur.
+
+`scripts/goal_sender_node.py` bu algilama konusunu dinler ve komut verilen
+hedef renginin kamera tarafindan gorulup gorulmedigini raporlar.
 
 Simülasyon calisirken ayri bir terminalde baslat:
 
@@ -382,16 +386,65 @@ Ornek cikti:
       "normalized_x": -0.004,
       "normalized_y": 0.007,
       "area_ratio": 0.018,
-      "confidence": 0.6
+      "confidence": 0.6,
+      "depth_m": 1.42,
+      "camera_point": {
+        "frame_id": "camera_link_optical",
+        "x": 0.02,
+        "y": 0.01,
+        "z": 1.42
+      },
+      "map_point": {
+        "frame_id": "map",
+        "x": -2.48,
+        "y": 3.14,
+        "z": 0.36
+      }
     }
   ]
 }
 ```
 
-Bu adimda algilama navigasyon hattina ilk kez baglanmistir, fakat hedef
-koordinati hala `config/known_targets.yaml` dosyasindan gelir. Kamera simdilik
-hedefi dogrulamak icin kullanilir. Bir sonraki asamada derinlik kamerasi ve TF
-ile algilanan hedefin harita koordinati hesaplanacaktir.
+`map_point` alani gorunmuyorsa genelde SLAM/TF henuz hazir degildir veya depth
+topic'i gelmiyordur. Kontrol icin:
+
+```bash
+ros2 topic list | grep camera
+```
+
+Bu adimda algilama navigasyon hattina baglanmistir. Renkli hedef icin guncel
+`map_point` varsa `goal_sender_node.py` Nav2 hedefini bu konumdan otomatik
+uretir. Hedefin tam ustune gitmemek icin nesneye yaklasik `0.75m` mesafede
+duracak bir yaklasma noktasi hesaplanir. `map_point` veya robot TF'i hazir
+degilse sistem otomatik olarak `config/known_targets.yaml` koordinatina doner.
+Robot algilanan hedefe zaten yeterince yakinsa `kaynak=camera_already_near`
+logu basilir ve mevcut konum korunur.
+Eger ilk hedef YAML ile baslatilir ve robot hareket ederken kamera gecici
+olarak daha iyi bir `map_point` bulursa, `goal_sender_node.py` aktif Nav2
+hedefini kamera hedefiyle bir kez gunceller.
+
+Zemindeki renkli rota cizgilerinin hedef sanilmasini azaltmak icin kamera
+kaynakli hedeflerde varsayilan filtreler vardir:
+
+- `detected_goal_min_depth`: `0.45m`
+- `detected_goal_min_z`: `0.08m`
+
+Kamera kaynakli hedef uretmeyi gecici kapatmak icin:
+
+```bash
+ros2 run mysimrobot goal_sender_node.py --ros-args \
+  -p use_sim_time:=true \
+  -p use_detected_map_goal:=false
+```
+
+Bu filtreleri test amacli degistirmek icin:
+
+```bash
+ros2 run mysimrobot goal_sender_node.py --ros-args \
+  -p use_sim_time:=true \
+  -p detected_goal_min_depth:=0.30 \
+  -p detected_goal_min_z:=0.05
+```
 
 ## Calistirma
 
@@ -467,8 +520,12 @@ Bu repoda ilk MVP icin su parcalar hazirlandi:
 6. Kamera goruntusunden kirmizi, mavi ve yesil renk algilayan node eklendi.
 7. `goal_sender_node.py` komut verilen hedef rengini kamera algilamasiyla
    eslestirir ve `/smart_robot/target_observation` yayinlar.
-8. `mavi kupun yanina git`, `kapinin onune git` gibi komutlar parse edilir.
-9. Yeni node'lar `ros2 run mysimrobot ...` ile calisacak sekilde kuruluma eklendi.
+8. Renk algilama node'u depth ve TF varsa `camera_point` ve `map_point`
+   hesaplar.
+9. `goal_sender_node.py`, `map_point` hazirsa Nav2 hedefini kamera verisinden
+   uretir; degilse YAML hedefine geri duser.
+10. `mavi kupun yanina git`, `kapinin onune git` gibi komutlar parse edilir.
+11. Yeni node'lar `ros2 run mysimrobot ...` ile calisacak sekilde kuruluma eklendi.
 
 ## Sonraki Teknik Adimlar
 
@@ -476,9 +533,9 @@ Bundan sonraki isler:
 
 1. Hedef koordinatlarini gerekirse robotun hedefe rahat yaklasacagi sekilde
    ince ayarla.
-2. Derinlik kamerasi ve TF ile algilanan nesnenin harita koordinatini hesapla.
-3. Algilanan nesne konumundan Nav2 hedefi uret.
-4. Dil modeli entegrasyonunda ayni JSON gorev formatini koru.
+2. Kamera hedefi hareket sirasinda surekli iyilesirse kontrollu coklu yeniden
+   planlama stratejisi ekle.
+3. Dil modeli entegrasyonunda ayni JSON gorev formatini koru.
 
 Bu adimlardan sonra algilanan nesne konumuyla navigasyon hedefi otomatik
 uretme ve dil modeli entegrasyonu gelmelidir.
