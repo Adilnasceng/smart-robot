@@ -287,6 +287,18 @@ yesil kupun yanina git
 kapinin onune git
 ```
 
+Robot aktif bir hedefe giderken hedefi iptal etmek icin:
+
+```text
+dur
+```
+
+veya:
+
+```text
+bekle
+```
+
 Komut parser'ini ROS calistirmadan hizli test etmek icin:
 
 ```bash
@@ -400,8 +412,9 @@ Bu repoda ilk MVP icin su parcalar hazirlandi:
 2. `scripts/goal_sender_node.py` JSON gorevi Nav2 hedefine cevirir.
 3. A1/A2/A3 yukleri kirmizi, mavi ve yesil hedefler olarak renklendirildi.
 4. Hedef koordinatlari `config/known_targets.yaml` dosyasina tasindi.
-5. `mavi kupun yanina git`, `kapinin onune git` gibi komutlar parse edilir.
-6. Yeni node'lar `ros2 run mysimrobot ...` ile calisacak sekilde kuruluma eklendi.
+5. `dur` komutu aktif Nav2 hedefini iptal edecek sekilde eklendi.
+6. `mavi kupun yanina git`, `kapinin onune git` gibi komutlar parse edilir.
+7. Yeni node'lar `ros2 run mysimrobot ...` ile calisacak sekilde kuruluma eklendi.
 
 ## Sonraki Teknik Adimlar
 
@@ -409,8 +422,7 @@ Bundan sonraki isler:
 
 1. Hedef koordinatlarini gerekirse robotun hedefe rahat yaklasacagi sekilde
    ince ayarla.
-2. `dur` komutu icin aktif Nav2 hedefini iptal eden cancel mekanizmasi ekle.
-3. Kamera goruntusunden renk tabanli basit nesne algilama node'u ekle.
-4. Dil modeli entegrasyonunda ayni JSON gorev formatini koru.
+2. Kamera goruntusunden renk tabanli basit nesne algilama node'u ekle.
+3. Dil modeli entegrasyonunda ayni JSON gorev formatini koru.
 
 Bu adimlardan sonra dil modeli ve goruntu algilama katmani eklenmelidir.
