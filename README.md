@@ -332,9 +332,93 @@ Beklenen gorev formati:
 }
 ```
 
-Komut yorumlayici su an `rule_based` modda calisir. Ileride dil modeli
-entegrasyonu bu dosyanin arkasina eklenecek; ROS tarafindaki mesaj formati
-degismeyecektir.
+Komut yorumlayici varsayilan olarak `rule` modda calisir. Istenirse `.env`
+dosyasindaki ayarlarla `hybrid` veya `llm` moduna alinabilir; ROS tarafindaki
+mesaj formati degismez.
+
+### Dil Modeli Destekli Komut Yorumlama
+
+Komut yorumlayici artik uc mod destekler:
+
+- `rule`: varsayilan mod; sadece yerel kural tabanli yorumlayici calisir.
+- `hybrid`: once LLM kullanmayi dener, LLM ayari yoksa veya gecersiz cevap
+  gelirse kural tabanli yorumlayiciya duser.
+- `llm`: sadece LLM sonucunu kullanir; LLM ayari yoksa komut hata alir ve
+  ROS gorevi yayinlanmaz.
+
+Guvenli gelistirme icin once `hybrid` modla test et:
+
+```bash
+SMART_ROBOT_COMMAND_INTERPRETER=hybrid \
+python3 scripts/text_command_node.py --parse-only "mavi olan nesneye yaklaş"
+```
+
+API anahtarini terminal komutuna veya koda yazmak yerine proje kokunde `.env`
+dosyasi olustur:
+
+```bash
+cp .env.example .env
+```
+
+Ollama Cloud API key kullanilacaksa `.env` dosyasindaki alanlari boyle doldur:
+
+```bash
+SMART_ROBOT_COMMAND_INTERPRETER=hybrid
+SMART_ROBOT_LLM_API=ollama
+SMART_ROBOT_LLM_URL=https://ollama.com/api/chat
+SMART_ROBOT_LLM_MODEL=gpt-oss:120b
+SMART_ROBOT_LLM_API_KEY=OLLAMA_API_KEYIN
+SMART_ROBOT_LLM_TIMEOUT=20.0
+```
+
+`.env` dosyasi `.gitignore` icindedir; GitHub'a gonderilmez. Farkli bir dosya
+kullanmak istersen:
+
+```bash
+export SMART_ROBOT_ENV_FILE=/tam/yol/robot.env
+```
+
+Yerel Ollama gibi bir LLM servisi kullanilacaksa `.env` icindeki OpenAI
+satirlari yerine sunlar kullanilabilir:
+
+```bash
+SMART_ROBOT_COMMAND_INTERPRETER=hybrid
+SMART_ROBOT_LLM_API=ollama
+SMART_ROBOT_LLM_URL=http://localhost:11434/api/chat
+SMART_ROBOT_LLM_MODEL=llama3.2:3b
+SMART_ROBOT_LLM_API_KEY=
+```
+
+OpenAI uyumlu baska endpoint kullanilacaksa:
+
+```bash
+SMART_ROBOT_COMMAND_INTERPRETER=hybrid
+SMART_ROBOT_LLM_API=openai_compatible
+SMART_ROBOT_LLM_URL=https://api.openai.com/v1/chat/completions
+SMART_ROBOT_LLM_MODEL=MODEL_ADIN
+SMART_ROBOT_LLM_API_KEY=API_KEYIN
+```
+
+Ardindan normal metin komut node'u ayni sekilde baslatilir:
+
+```bash
+ros2 run mysimrobot text_command_node.py
+```
+
+LLM cevabi ne olursa olsun ROS tarafina sadece su alanlar tasinir:
+
+```json
+{
+  "action": "go_to_object",
+  "object": "cube",
+  "color": "blue",
+  "target_id": "blue_cube"
+}
+```
+
+Desteklenmeyen komut, bilinmeyen hedef veya bozuk LLM cevabi geldiginde
+`text_command_node.py` gorevi yayinlamaz. `hybrid` modda LLM calismazsa sistem
+mevcut kural tabanli yorumlayici ile devam eder.
 
 ## Bilinen Hedefleri Duzenleme
 
@@ -558,9 +642,12 @@ Bu repoda ilk MVP icin su parcalar hazirlandi:
 10. Hedef YAML ile baslasa bile hareket sirasinda kamera hedefi gorurse aktif
     Nav2 hedefi kamera `map_point` konumuyla bir kez guncellenir.
 11. Komut yorumlama mantigi `scripts/command_interpreter.py` dosyasina ayrildi.
-12. `mavi kupun yanina git`, `mavi olan nesneye yaklaş`, `robotu durdur` gibi
+12. Komut yorumlayici `rule`, `hybrid` ve `llm` modlarini destekleyecek sekilde
+    hazirlandi.
+13. LLM/API ayarlari icin `.env` okuma ve `.env.example` sablonu eklendi.
+14. `mavi kupun yanina git`, `mavi olan nesneye yaklaş`, `robotu durdur` gibi
     komutlar ayni JSON gorev formatina cevrilir.
-13. Yeni node'lar `ros2 run mysimrobot ...` ile calisacak sekilde kuruluma eklendi.
+15. Yeni node'lar `ros2 run mysimrobot ...` ile calisacak sekilde kuruluma eklendi.
 
 ## Sonraki Teknik Adimlar
 
@@ -568,7 +655,8 @@ Bundan sonraki isler:
 
 1. Kamera hedefi hareket sirasinda surekli iyilesirse kontrollu coklu yeniden
    planlama stratejisi ekle.
-2. `command_interpreter.py` arkasina LLM destekli yorumlayici ekle.
+2. Secilen LLM servisiyle gercek komut testleri yap ve prompt/validasyon
+   davranisini iyilestir.
 3. Renk tabanli algilamanin yerine veya yanina nesne sinifi algilayan model
    ekle.
 4. Dil modeli entegrasyonunda ayni JSON gorev formatini koru.
