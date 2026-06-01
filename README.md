@@ -217,9 +217,11 @@ Bu asamada sistemin geri bildirim vermesi de hedeflenir:
 
 ## Ilk MVP Hedefi
 
-Ilk calisir surum icin temel kod katmani eklendi. Bu katmanda terminalden
-metin komut alinir, komut JSON gorev formatina cevrilir ve bilinen hedef
-koordinatlari uzerinden Nav2'ye hedef gonderilir.
+Ilk calisir surum tamamlandi ve artik kamera destekli navigasyon davranisi
+calismaktadir. Sistem terminalden metin komut alir, komutu JSON gorev
+formatina cevirir, once bilinen hedef koordinatini kullanir, hedef kamera
+tarafindan goruldugunde ise depth + TF ile hesaplanan `map_point` uzerinden
+Nav2 hedefini gunceller.
 
 Desteklenen ilk hedefler:
 
@@ -238,12 +240,14 @@ Beklenen davranis:
    ```
 
 3. Komut yapisal goreve cevrilir.
-4. Simülasyon icindeki mavi kupun bilinen koordinati bulunur.
-5. Nav2'ye hedef gonderilir.
-6. Robot hedefe gider.
+4. Bilinen hedef koordinati veya kamera algilamasi kullanilarak Nav2 hedefi
+   olusturulur.
+5. Robot hedefe giderken kamera hedefi gorurse hedef kamera `map_point`
+   konumuyla bir kez guncellenir.
+6. Robot hedefe otonom gider.
 
-Bu MVP tamamlandiktan sonra gercek algilama ve sesli komut katmanlari
-eklenmelidir.
+Bu MVP artik sadece sabit koordinata gitmez; kamera algilamasi hedef secimini
+etkiler. Dil modeli ve sesli komut katmanlari sonraki asamadir.
 
 ## Metin Komut MVP'sini Calistirma
 
@@ -266,13 +270,19 @@ Ucuncu terminalde Nav2'yi baslat:
 ros2 launch mysimrobot navigation_launch.py use_sim_time:=true
 ```
 
-Dorduncu terminalde hedef gonderici node'u baslat:
+Dorduncu terminalde renk + depth algilama node'unu baslat:
+
+```bash
+ros2 run mysimrobot color_detector_node.py --ros-args -p use_sim_time:=true
+```
+
+Besinci terminalde hedef gonderici node'u baslat:
 
 ```bash
 ros2 run mysimrobot goal_sender_node.py --ros-args -p use_sim_time:=true
 ```
 
-Besinci terminalde metin komut arayuzunu baslat:
+Altinci terminalde metin komut arayuzunu baslat:
 
 ```bash
 ros2 run mysimrobot text_command_node.py
@@ -304,6 +314,27 @@ Komut parser'ini ROS calistirmadan hizli test etmek icin:
 ```bash
 python3 scripts/text_command_node.py --parse-only "mavi küpü bul ve yanına git"
 ```
+
+Komut yorumlayici katmanini dogrudan test etmek icin:
+
+```bash
+python3 scripts/command_interpreter.py "mavi olan nesneye yaklaş"
+```
+
+Beklenen gorev formati:
+
+```json
+{
+  "action": "go_to_object",
+  "object": "cube",
+  "color": "blue",
+  "target_id": "blue_cube"
+}
+```
+
+Komut yorumlayici su an `rule_based` modda calisir. Ileride dil modeli
+entegrasyonu bu dosyanin arkasina eklenecek; ROS tarafindaki mesaj formati
+degismeyecektir.
 
 ## Bilinen Hedefleri Duzenleme
 
@@ -524,18 +555,21 @@ Bu repoda ilk MVP icin su parcalar hazirlandi:
    hesaplar.
 9. `goal_sender_node.py`, `map_point` hazirsa Nav2 hedefini kamera verisinden
    uretir; degilse YAML hedefine geri duser.
-10. `mavi kupun yanina git`, `kapinin onune git` gibi komutlar parse edilir.
-11. Yeni node'lar `ros2 run mysimrobot ...` ile calisacak sekilde kuruluma eklendi.
+10. Hedef YAML ile baslasa bile hareket sirasinda kamera hedefi gorurse aktif
+    Nav2 hedefi kamera `map_point` konumuyla bir kez guncellenir.
+11. Komut yorumlama mantigi `scripts/command_interpreter.py` dosyasina ayrildi.
+12. `mavi kupun yanina git`, `mavi olan nesneye yaklaş`, `robotu durdur` gibi
+    komutlar ayni JSON gorev formatina cevrilir.
+13. Yeni node'lar `ros2 run mysimrobot ...` ile calisacak sekilde kuruluma eklendi.
 
 ## Sonraki Teknik Adimlar
 
 Bundan sonraki isler:
 
-1. Hedef koordinatlarini gerekirse robotun hedefe rahat yaklasacagi sekilde
-   ince ayarla.
-2. Kamera hedefi hareket sirasinda surekli iyilesirse kontrollu coklu yeniden
+1. Kamera hedefi hareket sirasinda surekli iyilesirse kontrollu coklu yeniden
    planlama stratejisi ekle.
-3. Dil modeli entegrasyonunda ayni JSON gorev formatini koru.
-
-Bu adimlardan sonra algilanan nesne konumuyla navigasyon hedefi otomatik
-uretme ve dil modeli entegrasyonu gelmelidir.
+2. `command_interpreter.py` arkasina LLM destekli yorumlayici ekle.
+3. Renk tabanli algilamanin yerine veya yanina nesne sinifi algilayan model
+   ekle.
+4. Dil modeli entegrasyonunda ayni JSON gorev formatini koru.
+5. Sesli komut katmanini metin komut arayuzune bagla.

@@ -37,4 +37,9 @@ install(PROGRAMS
   DESTINATION lib/${PROJECT_NAME}
 )
 
+install(FILES
+  scripts/command_interpreter.py
+  DESTINATION lib/${PROJECT_NAME}
+)
+
 ament_package()
